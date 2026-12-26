@@ -145,6 +145,10 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
     }
     for (name, url, glyph) in PAGES {
+        // The Startup page exists only in Windows 11 settings; Windows 10 keeps startup apps in Task Manager.
+        if *url == "ms-settings:startupapps" && !smooth_platform::util::caps().host_backdrop {
+            continue;
+        }
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
             v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), s - 45));
         }
@@ -244,6 +248,11 @@ mod tests {
         assert!(all.len() > 300);
         let missing: Vec<_> = all.iter().filter(|t| !smooth_core::i18n::known(t)).collect();
         assert!(missing.is_empty(), "{missing:?}");
+    }
+    #[test]
+    fn startup_apps_page_only_where_it_exists() {
+        let found = results(&state(), "startup apps").iter().any(|h| matches!(&h.act, Act::Url(u) if u == "ms-settings:startupapps"));
+        assert_eq!(found, smooth_platform::util::caps().host_backdrop);
     }
     #[test]
     fn the_web_is_always_an_option() {

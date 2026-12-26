@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
-<p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
+<p align="center">A shell for Windows 10 and 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
@@ -114,7 +114,7 @@ Visual Studio C++ build tools, and run `cargo build --release`; the program is t
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it. Settings, to-dos and the rest live in
 `%LOCALAPPDATA%\Smooth`; `config.toml` can be edited by hand.
 
-Needs Windows 11 on x64. So far it has run on one build of Windows, 26300.
+Needs Windows 11 on x64, or Windows 10 22H2 (build 19045) on x64. On Windows 10 the live glass blur of Windows 11 is replaced by the blurred wallpaper, and a few Windows 11 pages are left out; [docs/WINDOWS10.md](docs/WINDOWS10.md) lists what changes.
 
 **Updates** come from inside. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
 it. Smooth is back within a second or two, with a running timer still running. If the new version does not start, the old one takes its place
@@ -179,6 +179,7 @@ may be left out. For several accounts, give a list of these, or `{"accounts": [.
 - Some parts have only been tested with made-up data, because the computer they were written on does not have the hardware:
   battery, laptop brightness, joining a Wi-Fi network.
 - Not tried at all: touch screens, input method editors, games in exclusive full screen, ARM64.
+- On Windows 10: no live backdrop blur (the blurred wallpaper takes its place), the power-mode slider may do nothing on a desktop, and there is no Startup settings page — Windows 10 keeps startup apps in Task Manager, so Smooth does not offer the page. Explorer restarting while Smooth runs is not yet re-tested there.
 
 ## The code
 

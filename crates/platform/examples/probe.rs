@@ -16,6 +16,7 @@ fn main() {
         println!("== {a}");
         match a.as_str() {
             "sys" => {
+                println!("{:?}", util::caps());
                 println!("{:?}", util::system_look());
                 for m in util::monitors() {
                     println!("{m:?}");

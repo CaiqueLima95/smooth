@@ -1,5 +1,6 @@
 //! Small helpers shared by the other modules.
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -100,9 +101,28 @@ pub fn reg_text(root: HKEY, path: &str, name: &str) -> Option<String> {
     let b = reg_bytes(root, path, name)?;
     Some(text(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()))
 }
-/// Live host backdrop blur requires Windows 11 (build 22000+).
-pub fn win11() -> bool {
-    reg_text(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber").and_then(|s| s.parse::<u32>().ok()).is_some_and(|b| b >= 22000)
+/// What this Windows can and cannot do. Read once from the build number in the registry,
+/// which the manifest's supportedOS list cannot lie about; the rest is derived from the build.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Caps {
+    pub build: u32,
+    /// Live host backdrop blur: Windows 11 (build 22000+).
+    pub host_backdrop: bool,
+}
+
+impl Caps {
+    fn from_build(build: u32) -> Caps {
+        Caps { build, host_backdrop: build >= 22000 }
+    }
+}
+
+static CAPS: OnceLock<Caps> = OnceLock::new();
+
+pub fn caps() -> Caps {
+    *CAPS.get_or_init(|| {
+        let build = reg_text(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber").and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+        Caps::from_build(build)
+    })
 }
 pub fn reg_set_text(root: HKEY, path: &str, name: &str, value: &str) -> Result<()> {
     let v: Vec<u16> = value.encode_utf16().chain([0]).collect();
@@ -365,5 +385,13 @@ mod tests {
     #[test]
     fn sums() {
         assert_eq!(super::sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    #[test]
+    fn caps_by_build() {
+        assert!(!super::Caps::from_build(19045).host_backdrop); // Windows 10 22H2
+        assert!(super::Caps::from_build(22000).host_backdrop); // Windows 11, first build
+        assert!(super::Caps::from_build(22621).host_backdrop);
+        assert!(!super::Caps::from_build(0).host_backdrop); // unreadable registry
     }
 }

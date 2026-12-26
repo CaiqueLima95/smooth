@@ -55,8 +55,13 @@ pub struct Flight {
 /// How long a screenshot stays after somebody looked at it, and after a drag that came to nothing.
 const LINGER: Duration = Duration::from_millis(2500);
 const AGAIN: Duration = Duration::from_secs(5);
-/// The Snipping Tool tells about its screenshot too.
-const SNIPPING: &str = "Microsoft.ScreenSketch_";
+/// The snipping tool tells about its screenshot too: ScreenSketch on Windows 10,
+/// ScreenClipping on Windows 11.
+const SNIPPING: [&str; 2] = ["Microsoft.ScreenSketch_", "Microsoft.ScreenClipping_"];
+
+fn snipping(aumid: &str) -> bool {
+    SNIPPING.iter().any(|p| aumid.starts_with(p))
+}
 /// How many large pictures stay in memory while the list is open.
 const LARGE: usize = 12;
 
@@ -306,7 +311,7 @@ impl App {
         self.stop_flight();
         let b = Bitmap::new(p.w, p.h, p.bgra);
         self.st.icons.borrow_mut().insert(format!("{BIG}{path}"), Some(b.clone()));
-        if self.st.toast.as_ref().is_some_and(|t| t.note.aumid.starts_with(SNIPPING)) {
+        if self.st.toast.as_ref().is_some_and(|t| snipping(&t.note.aumid)) {
             self.st.toast = None;
         }
         // The old one makes room.
@@ -370,7 +375,7 @@ impl App {
     }
     /// Is this the Snipping Tool telling what the pill already shows?
     pub fn told_by_shot(&self, aumid: &str) -> bool {
-        aumid.starts_with(SNIPPING) && self.shots.recent(Instant::now())
+        snipping(aumid) && self.shots.recent(Instant::now())
     }
     pub fn draw_on(&mut self, path: String) {
         self.expect();

@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Unreleased
+
+### New
+
+- Smooth runs on Windows 10 22H2 too. There the glass uses the blurred wallpaper instead of the live blur of Windows 11, and the settings search leaves out pages Windows 10 does not have.
+
 ## 0.5.0
 
 ### New
