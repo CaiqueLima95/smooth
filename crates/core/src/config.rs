@@ -55,7 +55,7 @@ choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
-choice!(Lang { Auto, En, Pl });
+choice!(Lang { Auto, En, Pl, PtBr });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
@@ -473,6 +473,7 @@ mod tests {
         c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), lat: 51.7, lon: 19.4 });
         c.bar.pins = Some(vec!["a".into()]);
         assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
+        assert_eq!(Config::parse("[general]\nlanguage = \"pt-br\"").general.language, Lang::PtBr);
         c.bar.floating_panels = true;
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }

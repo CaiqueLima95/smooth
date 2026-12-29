@@ -35,6 +35,7 @@ O plano é transformar esse remendo pontual em detecção de capacidade sistemá
 | 4 | Taskbar e tray no Win10 | ✅ Concluída com ressalvas (26/12/2026) |
 | 5 | UX e settings | ✅ Concluída com ressalvas (26/12/2026) |
 | 6 | Testes e release | ✅ Concluída com ressalvas (26/12/2026) |
+| 7 | Tradução pt-BR | ✅ Concluída (26/12/2026) |
 
 ## Fases
 
@@ -224,6 +225,51 @@ O plano é transformar esse remendo pontual em detecção de capacidade sistemá
   (seção Unreleased) e este documento. Manifesto (`supportedOS` GUID do Win10)
   inalterado — serve aos dois SOs.
 
+### Fase 7 — Tradução pt-BR ✅ concluída em 26/12/2026
+
+- Nova língua na interface, no mesmo mecanismo do polonês (chave = texto em
+  inglês, uma linha `inglês = tradução` por string), sem tocar nas telas:
+  basta traduzir e ligar o idioma. Vale também no Win10 — é degradação de
+  runtime, não caminho de SO.
+- Detecção automática pelo idioma do Windows e opção explícita em
+  Settings → General → Language, como já acontece com EN/PL.
+
+**Resultado (26/12/2026, host Win10 19045):**
+
+- **`crates/core/src/pt.txt`**: as 503 chaves do `pl.txt`, traduzidas para
+  pt-BR (conferência por script: nenhum item faltando ou sobrando, nenhum
+  valor vazio). Placeholders (`{}`, `…`, aspas tipográficas das chaves)
+  preservados exatamente.
+- **`crates/core/src/i18n.rs` generalizado**: o booleano `polish` vira
+  `UiLang { En, Pl, PtBr }` (`set`/`language()`; `polish()`/`set_polish()`
+  mantidos como compatibilidade). Datas em pt-BR no formato do PL
+  (`quinta-feira, 24 de dezembro`, dias curtos `seg.`…`dom.`, meses
+  nominais capitalizados) e separador decimal com vírgula
+  (`comma_decimal()`), como no polonês.
+- **Plurais**: `plural()` ganha os pares em pt-BR (singular/plural, como o
+  inglês) nos 8 pontos de chamada — `janela/janelas`, `dia/dias`,
+  `item/itens`, `caractere/caracteres`, `conta(s) com limites`,
+  `agente(s) aguardando/trabalhando`, `reset(s) restante(s) para uso`.
+- **Config/detecção**: `Lang::PtBr` em `config.rs` (serializa `"pt-br"`);
+  `SystemLook.portuguese` em `platform/util.rs` (UILanguage `0x16` ou
+  locale `pt*`), aplicado no boot (`main.rs`) e em `app.rs` quando
+  `language = auto`. Probe `sys` no host: `portuguese: true` — o host já
+  abre em pt-BR automaticamente. Seletor em Settings → General → Language
+  como "Português (BR)".
+- **Extras**: `--render <view> out.png pt` (flag análoga a `pl`, excluída
+  dos nomes no modo `layers`); busca de cidades do clima pede `language=pt`
+  ao Open-Meteo.
+- **Testes**: `known()` agora exige a chave nas duas tabelas, o que estende
+  o teste existente `everything_has_a_translation` (que lê os fontes) para
+  o pt-BR; novo teste de paridade `pl.txt` ↔ `pt.txt`, cobertura de plural/
+  data em pt-BR em `plurals_and_dates` e de `"pt-br"` na config em
+  `round_trip`. Suíte completa: **175 passaram, 1 ignorado, 0 falhas**;
+  `cargo fmt --check` e clippy limpos; `--render` em pt conferido em
+  `home`, `settings-general` e `welcome1` (textos cabem sem truncar, exceto
+  o rótulo do seletor, encurtado para caber).
+- **Docs**: `README.md` ("English, Polish and Brazilian Portuguese"),
+  `CHANGELOG.md` (Unreleased) e `CONTRIBUTING.md` (menciona `pt.txt`).
+
 ## Critério de pronto do MVP
 
 Em Win10 22H2 x64: `--try` sobe e desenha a barra com glass wallpaper/sólido;
@@ -235,4 +281,6 @@ promete recurso que o SO não tem.
 
 - Alvo é 22H2 (não 1809/LTSC) e manter um único binário com degradação em
   runtime, em vez de builds separados por SO.
-- Nenhuma alteração de código faz parte deste documento; ele é só o plano.
+- Este documento começou como só o plano; a partir da Fase 0 ele também
+  registra os resultados de cada fase (com ressalvas explícitas onde a
+  validação manual ficou pendente).

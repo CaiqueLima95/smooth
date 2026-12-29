@@ -163,6 +163,7 @@ pub struct SystemLook {
     pub animations: bool,
     pub h24: bool,
     pub polish: bool,
+    pub portuguese: bool,
     /// The accent colour of Windows as `0xrrggbb`. Programs with moving wallpapers can keep it in step with the picture.
     pub accent: Option<u32>,
 }
@@ -180,6 +181,8 @@ pub fn system_look() -> SystemLook {
             animations: anim.as_bool(),
             h24,
             polish: windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x15 || text(&lang).starts_with("pl"),
+            // LANG_PORTUGUESE is 0x16; the locale name covers pt-PT as well as pt-BR.
+            portuguese: windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x16 || text(&lang).starts_with("pt"),
             // Kept as 0xaabbggrr.
             accent: reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM", "AccentColor").map(|c| c.swap_bytes() >> 8),
         }

@@ -50,6 +50,12 @@ cheapest that still looks like glass) and *solid* (also used when Windows is tol
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 
+The finish follows the liquid-glass material curve (Clear at the bottom of the *Tint* slider, Regular in the middle,
+Frosted at the top; `Palette` in `shapes`): more strength means more frost blur over the backdrop, less saturation,
+a quieter specular sheen along the top edge and a fainter rim. The compositor has no refraction effect for a host
+backdrop, so — unlike Glassloom's D3D11 shader, which bends the backdrop itself — the edge of Smooth's glass is
+carried by the sheen (`Glass::sheen`), the bottom shade and the rim, all sized by the same five numbers as the tint.
+
 ## Movement
 
 `motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is

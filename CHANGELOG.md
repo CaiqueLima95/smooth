@@ -8,6 +8,7 @@ those who use Smooth: what they will notice, in plain words.
 ### New
 
 - Smooth runs on Windows 10 22H2 too. There the glass uses the blurred wallpaper instead of the live blur of Windows 11, and the settings search leaves out pages Windows 10 does not have.
+- The interface is now also in Brazilian Portuguese, picked automatically from the Windows language or under Settings → General → Language.
 
 ## 0.5.0
 

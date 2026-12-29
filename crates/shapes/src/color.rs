@@ -140,15 +140,40 @@ pub struct Palette {
     /// The opaque fallback when Windows' transparency effects are off.
     pub solid: Color,
     pub rim: Color,
+    /// Liquid-glass material on the Clear (0) to Frosted (1) scale; 0.5 is Regular.
+    /// Derived from the tint setting, so the existing slider is the strength control.
+    pub strength: f32,
+    /// Extra backdrop blur, in pixels, on top of the host's own acrylic blur.
+    pub blur: f32,
+    pub saturation: f32,
+    /// Specular sheen along the top edge, and the shade along the bottom one.
+    pub sheen: Color,
+    pub edge: Color,
     pub good: Color,
     pub warn: Color,
     pub bad: Color,
+}
+
+/// One value of the liquid-glass curve at `t` (0 Clear, 0.5 Regular, 1 Frosted).
+fn curve(t: f32, clear: f32, regular: f32, frosted: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    if t < 0.5 {
+        clear + (regular - clear) * (t * 2.0)
+    } else {
+        regular + (frosted - regular) * ((t - 0.5) * 2.0)
+    }
 }
 
 impl Palette {
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);
+        // The tint setting (0.3 clear … 0.95 solid) read as a material strength.
+        let t = (strength - 0.3) / 0.65;
+        let (blur, sheen_a, rim_scale, edge_a) = (curve(t, 0.0, 3.0, 14.0), curve(t, 0.34, 0.22, 0.10), curve(t, 1.6, 1.0, 0.65), curve(t, 0.12, 0.08, 0.04));
+        let saturation = if dark { curve(t, 1.8, 1.55, 1.15) } else { curve(t, 1.6, 1.35, 1.05) };
+        let sheen = Color::WHITE.alpha(if dark { sheen_a } else { sheen_a * 0.7 });
+        let edge = Color::BLACK.alpha(if dark { edge_a } else { edge_a * 0.5 });
         let on_accent = if accent.contrast(rgb(0x101014)) >= accent.contrast(Color::WHITE) { rgb(0x101014) } else { Color::WHITE };
         if dark {
             let base = Color::from_hsl(h, 0.16, 0.075);
@@ -168,7 +193,12 @@ impl Palette {
                 on_accent,
                 tint: (base.alpha(strength), deep.alpha((strength + 0.08).min(0.97))),
                 solid: Color::from_hsl(h, 0.10, 0.09),
-                rim: Color::WHITE.alpha(0.16),
+                rim: Color::WHITE.alpha((0.16 * rim_scale).min(0.95)),
+                strength: t,
+                blur,
+                saturation,
+                sheen,
+                edge,
                 good: rgb(0x4ade80),
                 warn: rgb(0xfbbf24),
                 bad: rgb(0xf87171),
@@ -196,7 +226,12 @@ impl Palette {
                 on_accent: Color::WHITE,
                 tint: (base.alpha(strength), base.mix(Color::from_hsl(h, 0.35, 0.9), 0.6).alpha((strength + 0.06).min(0.97))),
                 solid: Color::from_hsl(h, 0.16, 0.95),
-                rim: Color::WHITE.alpha(0.7),
+                rim: Color::WHITE.alpha((0.7 * rim_scale).min(0.95)),
+                strength: t,
+                blur,
+                saturation,
+                sheen,
+                edge,
                 good: rgb(0x16a34a),
                 warn: rgb(0xb45309),
                 bad: rgb(0xdc2626),
@@ -232,6 +267,24 @@ mod tests {
         assert!(!(20.0..=330.0).contains(&h), "{h}");
         assert_eq!(accent(&img(0x404040, 100)), None);
         assert_eq!(accent(&[]), None);
+    }
+    #[test]
+    fn liquid_glass_runs_clear_to_frosted() {
+        let clear = Palette::new(true, rgb(0x3366cc), 0.3);
+        let regular = Palette::new(true, rgb(0x3366cc), 0.62);
+        let frosted = Palette::new(true, rgb(0x3366cc), 0.95);
+        assert_eq!(clear.strength, 0.0);
+        assert!((regular.strength - 0.5).abs() < 0.02, "default tint is Regular: {}", regular.strength);
+        assert_eq!(frosted.strength, 1.0);
+        // Frost grows, the specular edge and rim give way to it.
+        assert!(clear.blur < regular.blur && regular.blur < frosted.blur);
+        assert!(clear.sheen.a > regular.sheen.a && regular.sheen.a > frosted.sheen.a);
+        assert!(clear.rim.a > regular.rim.a && regular.rim.a > frosted.rim.a);
+        assert!(clear.saturation > frosted.saturation);
+        for dark in [true, false] {
+            let p = Palette::new(dark, rgb(0x3366cc), 0.62);
+            assert!(p.edge.a > 0.0 && p.sheen.a > 0.0);
+        }
     }
     #[test]
     fn text_is_readable_on_every_accent() {

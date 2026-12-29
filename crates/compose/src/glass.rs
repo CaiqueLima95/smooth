@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
-use windows::Graphics::Effects::IGraphicsEffectSource;
+use windows::Graphics::Effects::{IGraphicsEffect, IGraphicsEffectSource};
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
@@ -92,6 +92,7 @@ pub struct Glass {
     props: CompositionPropertySet,
     backdrop: SpriteVisual,
     tint: SpriteVisual,
+    sheen: SpriteVisual,
     shadow: SpriteVisual,
     rim: ShapeVisual,
     /// Clipped to the shape; its origin is the overlay's origin.
@@ -144,6 +145,12 @@ impl Glass {
             v.StartAnimation(h!("Size"), &size)?;
             body.Children()?.InsertAtTop(v)?;
         }
+        let sheen = c.CreateSpriteVisual()?;
+        for v in [&sheen] {
+            v.StartAnimation(h!("Offset"), &pos3)?;
+            v.StartAnimation(h!("Size"), &size)?;
+            body.Children()?.InsertAtTop(v)?;
+        }
         let content = c.CreateContainerVisual()?;
         body.Children()?.InsertAtTop(&content)?;
         let above = c.CreateContainerVisual()?;
@@ -170,6 +177,7 @@ impl Glass {
             props,
             backdrop,
             tint,
+            sheen,
             shadow,
             rim,
             content,
@@ -203,27 +211,47 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
+        // The liquid-glass finish of the backdrop: saturation first (raw blur washes
+        // colours out), then the extra frost of the chosen strength. Clear adds no
+        // blur of its own; Frosted adds the most. The compositor has no refraction
+        // effect for a host backdrop, so the bend of real liquid glass is carried
+        // by the sheen and rim below instead of by displaced sampling.
+        let finish = |src: IGraphicsEffectSource| -> Result<CompositionEffectBrush> {
+            let sat = Effect::saturation(src, p.saturation);
+            let fx: IGraphicsEffect = if p.blur > 0.4 { Effect::blur(sat.cast::<IGraphicsEffectSource>()?, p.blur) } else { sat };
+            Ok(c.CreateEffectFactory(&fx)?.CreateBrush()?)
+        };
         match &s.backdrop {
             Backdrop::Live => {
-                if let Ok(behind) = c.CreateHostBackdropBrush() {
-                    // Raw blur washes colours out; put some life back.
-                    let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
-                    let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
-                    brush.SetSourceParameter(h!("behind"), &behind)?;
-                    self.backdrop.SetBrush(&brush)?;
-                } else {
-                    self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?;
+                let solid = || c.CreateColorBrushWithColor(ui_color(p.solid));
+                match c.CreateHostBackdropBrush() {
+                    Ok(behind) => {
+                        let param = CompositionEffectSourceParameter::Create(h!("behind"))?;
+                        match finish(param.cast::<IGraphicsEffectSource>()?) {
+                            Ok(brush) => {
+                                brush.SetSourceParameter(h!("behind"), &behind)?;
+                                self.backdrop.SetBrush(&brush)?;
+                            }
+                            Err(_) => self.backdrop.SetBrush(&solid()?)?,
+                        }
+                    }
+                    Err(_) => self.backdrop.SetBrush(&solid()?)?,
                 }
             }
-            Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
+            Backdrop::Wallpaper(b) => match b.cast::<IGraphicsEffectSource>() {
+                Ok(src) => match finish(src) {
+                    Ok(brush) => self.backdrop.SetBrush(&brush)?,
+                    Err(_) => self.backdrop.SetBrush(b)?,
+                },
+                Err(_) => self.backdrop.SetBrush(b)?,
+            },
             Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
         }
         if let Some(f) = &*self.frost.borrow() {
             let live = matches!(s.backdrop, Backdrop::Live);
             if live {
                 let src = CompositionEffectSourceParameter::Create(h!("below"))?;
-                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.shadow_reach * 0.6))?.CreateBrush()?;
+                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.shadow_reach * 0.6 * (0.7 + 0.6 * p.strength)))?.CreateBrush()?;
                 brush.SetSourceParameter(h!("below"), &c.CreateBackdropBrush()?)?;
                 f.SetBrush(&brush)?;
             }
@@ -247,10 +275,25 @@ impl Glass {
         tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
         self.tint.SetBrush(&tint)?;
 
+        // Specular sheen: light caught along the top edge, fading into the face,
+        // with a faint shade of the opposite edge at the bottom. Strongest on
+        // Clear glass, quietest on Frosted; halved over a solid fill.
+        let solid = matches!(s.backdrop, Backdrop::Solid);
+        let (sheen_c, edge_c) = if solid { (p.sheen.alpha(p.sheen.a * 0.5), p.edge.alpha(p.edge.a * 0.5)) } else { (p.sheen, p.edge) };
+        let sheen = c.CreateLinearGradientBrush()?;
+        sheen.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+        sheen.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
+        let clear = Color::WHITE.alpha(0.0);
+        for (off, col) in [(0.0, sheen_c), (0.16, sheen_c.alpha(sheen_c.a * 0.45)), (0.48, clear), (0.84, clear), (1.0, edge_c)] {
+            sheen.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(off, ui_color(col))?)?;
+        }
+        self.sheen.SetBrush(&sheen)?;
+
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
+        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.5, ui_color(p.rim.alpha(p.rim.a * 0.6)))?)?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
